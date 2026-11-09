@@ -1,33 +1,42 @@
-import io
-from typing import Any
+import sys
 
-from openpyxl import load_workbook
+import openpyxl
+
+from internal import rules
 
 
-class Processor:
-    def __init__(
-        self,
-        file: str | bytes | io.BytesIO,
-        workbook_read_only: bool = False,
-    ) -> None:
-        self.file: str | bytes | io.BytesIO = file
-        if self.file == "" or not self.file:
-            raise ValueError(f"wrong or empty file: {self.file}")
+def process_excel(
+    input_path: str,
+    output_path: str,
+    rules: list[rules.Rule],
+    skip_header: bool = True,
+) -> None:
+    wb = openpyxl.load_workbook(input_path)
+    sheet = wb.active
 
-        if isinstance(self.file, bytes):
-            self.file = io.BytesIO(self.file)
+    if not sheet:
+        return
 
-        self.workbook = load_workbook(self.file, workbook_read_only)
+    max_rows = sheet.max_row
+    for row in sheet.iter_rows(2):
+        print(f"\r{row[0].row}/{max_rows}", end="", flush=True)
+        for rule in rules:
+            rule(row)
 
-    def get_headers(self, sheetname: str) -> list[tuple[int, Any]]:
-        worksheet = self.workbook.get_sheet_by_name(sheetname)
-        headers: list[tuple[int, Any]] = []
+    wb.save(output_path)
+    print(f"\nValidation complete. Saved to {output_path}")
 
-        for row in worksheet.iter_rows(1, 1, values_only=True):
-            for i, cell in enumerate(row):
-                headers.append((i, cell))
 
-        return headers
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit("provide path")
 
-    def __str__(self):
-        return ";".join(self.workbook.sheetnames)
+    active_rules: list[rules.Rule] = [
+        rules.make_age_verification_rule(6, 6, 18, "%d/%m/%Y", rules.FILL_RED)
+    ]
+
+    process_excel(
+        sys.argv[1],
+        "validated_output.xlsx",
+        active_rules,
+    )
