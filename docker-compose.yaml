@@ -6,7 +6,7 @@ services:
     container_name: excel_rules_app
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "8003:8000"
     volumes:
       - app_data:/app/data
     environment:
