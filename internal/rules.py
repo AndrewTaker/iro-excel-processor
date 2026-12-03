@@ -138,3 +138,48 @@ def make_int_under_threshold_rule(
             cell.fill = fill
 
     return rule
+
+
+def make_empty_check_rule(
+    target_idx: int,
+    fill: PatternFill,
+) -> Rule:
+    def rule(row: RowCells) -> None:
+        if target_idx >= len(row):
+            return
+
+        cell = row[target_idx]
+        if cell.value is None or str(cell.value).strip() == "":
+            cell.fill = fill
+
+    return rule
+
+
+def make_duplicate_rule(
+    target_idx: int,
+    fill: PatternFill,
+    case_sensitive: bool = False,
+) -> Rule:
+    seen: dict[Any, Cell] = {}
+
+    def rule(row: RowCells) -> None:
+        if target_idx >= len(row):
+            return
+
+        cell = row[target_idx]
+        if cell.value is None or str(cell.value).strip() == "":
+            return
+
+        key: Any = cell.value
+        if isinstance(key, str):
+            key = key.strip()
+            if not case_sensitive:
+                key = key.lower()
+
+        if key in seen:
+            # seen[key].fill = fill
+            cell.fill = fill
+        else:
+            seen[key] = cell
+
+    return rule

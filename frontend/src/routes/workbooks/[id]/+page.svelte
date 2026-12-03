@@ -72,7 +72,7 @@ async function submitMappings() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ mappings })
     });
-    window.location.href = `http://localhost:8000${res.download_url}`;
+    window.location.href = `http://localhost:8003${res.download_url}`;
   } catch (err) {
     alert('Ошибка обработки: ' + err);
   } finally {

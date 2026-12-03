@@ -19,6 +19,8 @@ from internal.rules import (
     FILL_YELLOW,
     make_age_verification_rule,
     make_conditional_rule,
+    make_duplicate_rule,
+    make_empty_check_rule,
     make_generic_compare_rule,
     make_int_under_threshold_rule,
     make_regex_rule,
@@ -29,12 +31,10 @@ app = FastAPI()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-UPLOAD_DIR = "uploads"
 DATA_DIR = os.getenv("DATA_DIR", ".")
 DB_PATH = os.getenv("DB_PATH", os.path.join(DATA_DIR, "app.db"))
 UPLOADS_DIR = os.getenv("UPLOADS_DIR", os.path.join(DATA_DIR, "uploads"))
@@ -106,6 +106,20 @@ RULE_SCHEMAS = {
                 "label": "Значение триггера (точное совпадение)",
                 "type": "text",
             },
+        ],
+    },
+    "empty_check": {
+        "label": "Проверка на пустую ячейку",
+        "fields": [],
+    },
+    "duplicate": {
+        "label": "Поиск дубликатов",
+        "fields": [
+            {
+                "name": "case_sensitive",
+                "label": "Учитывать регистр",
+                "type": "boolean",
+            }
         ],
     },
 }
@@ -193,6 +207,18 @@ def build_rule_closure(rule_type: str, target_idx: int, config: dict):
             is_numeric=config.get("is_numeric", False),
             fill=FILL_RED,
         )
+    elif rule_type == "empty_check":
+        return make_empty_check_rule(
+            target_idx=target_idx,
+            fill=FILL_RED,
+        )
+
+    elif rule_type == "duplicate":
+        return make_duplicate_rule(
+            target_idx=target_idx,
+            fill=FILL_YELLOW,
+            case_sensitive=config.get("case_sensitive", False),
+        )
     else:
         raise ValueError(f"Unknown rule type: {rule_type}")
 
@@ -233,8 +259,8 @@ def process_workbook(workbook_id: str, req: ProcessRequest):
             print(f"Failed to build rule {rule_id}: {e!s}")
 
     original_path = wb_row["filepath"]
-    output_filename = f"processed_{wb_row['filename']}"
-    output_path = os.path.join(UPLOAD_DIR, output_filename)
+    output_filename = f"processed_{workbook_id}.xlsx"
+    output_path = os.path.join(UPLOADS_DIR, output_filename)
 
     process_excel(original_path, output_path, active_rules, skip_header=True)
 
@@ -243,10 +269,14 @@ def process_workbook(workbook_id: str, req: ProcessRequest):
 
 @app.get("/api/download/{filename}")
 def download_file(filename: str):
-    filepath = os.path.join(UPLOAD_DIR, filename)
+    filepath = os.path.join(UPLOADS_DIR, filename)
     if not os.path.exists(filepath):
         raise HTTPException(404, "File not found")
-    return FileResponse(filepath, filename=filename)
+    return FileResponse(
+        filepath,
+        filename=filename,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
 
 
 @app.post("/api/workbooks")
@@ -256,7 +286,7 @@ async def upload_workbook(file: UploadFile = File(...)):
     if ext.lower() != ".xlsx":
         raise HTTPException(400, "Only .xlsx files are supported")
 
-    filepath = os.path.join(UPLOAD_DIR, f"{file_id}{ext}")
+    filepath = os.path.join(UPLOADS_DIR, f"{file_id}{ext}")
 
     with open(filepath, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)

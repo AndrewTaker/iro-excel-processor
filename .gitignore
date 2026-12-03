@@ -12,3 +12,4 @@ wheels/
 source
 uploads
 app.db
+*.xlsx
